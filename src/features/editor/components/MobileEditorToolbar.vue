@@ -16,6 +16,7 @@ import { captureNonCollapsedSelectionRange } from '../selectionToolbar'
 import { countWords } from '../../../lib/documentState'
 import { getSelectionTextForStats } from '../selectionStats'
 import { createImeVisibilityEstimator, type ImeVisibility } from '../imeVisibility'
+import { reapplyEditorSelection, scheduleNativeCaretHandleReset } from '../nativeCaretHandle'
 import {
   addAndroidImeVisibilityListener,
   getAndroidImeVisibility,
@@ -146,24 +147,21 @@ watch(groupMenuOpen, open => {
     return
   }
 
-  const selection = document.getSelection()
-  if (!selection || selection.rangeCount === 0) {
-    return
-  }
-
-  const ranges = Array.from({ length: selection.rangeCount }, (_, i) =>
-    selection.getRangeAt(i),
-  )
-  if (!ranges.some(range => props.host?.contains(range.commonAncestorContainer))) {
-    return
-  }
-
-  const clones = ranges.map(range => range.cloneRange())
-  selection.removeAllRanges()
-  for (const range of clones) {
-    selection.addRange(range)
-  }
+  reapplyEditorSelection(props.host)
 })
+
+// A tap that leaves the caret in the text can leave the same native caret
+// handle parked on screen: it is painted above the page and survives the
+// block re-render Muya performs for the new caret. Re-apply the caret once
+// the click has settled so the WebView dismisses it, without touching an
+// expanded selection (its drag handles belong to the user's gesture).
+function handleEditorTapForCaretHandle(event: MouseEvent) {
+  if (!(event.target instanceof Node) || !props.host?.contains(event.target)) {
+    return
+  }
+
+  scheduleNativeCaretHandleReset(props.host)
+}
 
 // A tap anywhere outside the open panel menu (and its trigger) dismisses
 // it, like any popup — including taps into the document body, which then
@@ -185,6 +183,7 @@ onMounted(() => {
   document.addEventListener('selectionchange', scheduleSelectionWordCount)
   document.addEventListener('pointerdown', clearEditorSelectionRangeFromEditorPointer, true)
   document.addEventListener('pointerdown', dismissGroupMenuFromOutsidePointer, true)
+  document.addEventListener('click', handleEditorTapForCaretHandle, true)
   if (nativeImeVisibilityAvailable) {
     void installNativeImeVisibility()
   } else {
@@ -198,6 +197,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('selectionchange', scheduleSelectionWordCount)
   document.removeEventListener('pointerdown', clearEditorSelectionRangeFromEditorPointer, true)
   document.removeEventListener('pointerdown', dismissGroupMenuFromOutsidePointer, true)
+  document.removeEventListener('click', handleEditorTapForCaretHandle, true)
   window.removeEventListener('resize', sampleFallbackImeVisibility)
   imeListenerGeneration += 1
   const removeImeListener = nativeImeListenerCleanup

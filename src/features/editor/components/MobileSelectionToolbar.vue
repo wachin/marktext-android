@@ -15,6 +15,7 @@ import type { SelectionToolbarRows } from '../selectionToolbarSettings'
 import type { MobileCommandId } from '../../../lib/mobileCommands'
 import type { MobileToolbarCommandButton } from '../../../lib/mobileToolbarConfig'
 import ToolbarCommandGlyph from '../../../components/ToolbarCommandGlyph.vue'
+import { reapplyEditorSelection } from '../nativeCaretHandle'
 import { useI18n, type I18nKey } from '../../../lib/i18n'
 
 const props = defineProps<{
@@ -428,6 +429,24 @@ onBeforeUnmount(() => {
     frameId = null
   }
 })
+
+watch(
+  () => props.caretSession,
+  (active) => {
+    if (!active) {
+      return
+    }
+
+    // A long-press caret session also leaves Android's native insertion
+    // handle floating above the app toolbar, where a later scroll can strand
+    // its dark shadow on screen. Re-apply the collapsed caret once the
+    // session has rendered to dismiss the handle; expanded selections keep
+    // their gesture-owned drag handles.
+    void nextTick(() => {
+      reapplyEditorSelection(props.host, { caretOnly: true })
+    })
+  },
+)
 
 watch(
   () =>

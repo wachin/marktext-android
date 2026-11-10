@@ -293,6 +293,37 @@ test('the open panel menu keeps the editor selection and focus intact', async ({
   })
 })
 
+test('a tap that places the caret keeps it and typing continues', async ({ page }) => {
+  await newBlankDocument(page)
+  const editor = page.getByTestId('editor-host')
+  await editor.click()
+  await page.keyboard.type('tap caret text')
+  const block = editor.locator('.mu-paragraph').first()
+
+  // The tap-time native-caret-handle reset re-applies the DOM range so the
+  // WebView dismisses its insertion handle. It must leave the collapsed
+  // caret and the editor focus exactly where the tap put them.
+  await block.click()
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const host = document.querySelector('[data-testid="editor-host"]')
+        const selection = document.getSelection()
+        return {
+          collapsed: selection?.isCollapsed ?? false,
+          focusInEditor: Boolean(
+            document.activeElement && host?.contains(document.activeElement),
+          ),
+          selectionInEditor: Boolean(selection && host?.contains(selection.anchorNode)),
+        }
+      }),
+    )
+    .toEqual({ collapsed: true, focusInEditor: true, selectionInEditor: true })
+
+  await page.keyboard.type('!')
+  await expect(block).toContainText('!')
+})
+
 test('native IME visibility keeps focus for a no-resize floating keyboard', async ({ page }) => {
   await installAndroidAppMock(page, undefined, { imeVisible: true })
   await newBlankDocument(page)
