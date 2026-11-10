@@ -184,6 +184,12 @@ pnpm android:open     # open it in Android Studio, then run on a device or emula
 Other scripts (`test`, `lint`, `typecheck`, `build`) are in `package.json`.
 Release maintainers should follow [`docs/RELEASING.md`](docs/RELEASING.md).
 
+See [`BUILD_AND_INSTALL.md`](BUILD_AND_INSTALL.md) for the full device runbook:
+an Android Studio **Before launch** step that runs `pnpm android:sync`
+automatically, terminal-only install commands, how to verify that the installed
+APK contains the new web bundle, and the extra copy step for
+`third_party/muya`.
+
 > [!TIP]
 > The Markdown editor core is a vendored, **modified** copy of `@muyajs/core` (Muya)
 > under `third_party/muya`. If you change it, sync your edits into

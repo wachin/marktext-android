@@ -126,3 +126,28 @@ try {
 } catch(Exception e) {
     logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
 }
+
+// Android Studio's Run button invokes Gradle directly, while the WebView
+// bundle is copied into src/main/assets/public by `pnpm android:sync`
+// (Capacitor's `cap sync`). Building without that step silently packages an
+// older editor, so a fixed web bug still reproduces on the phone and looks
+// unfixed. Fail before packaging when the two index files disagree.
+def webDistIndex = file('../../dist/index.html')
+def webAssetsIndex = file('src/main/assets/public/index.html')
+tasks.register('verifyWebAssetsSynced') {
+    doLast {
+        if (!webDistIndex.exists() || !webAssetsIndex.exists()) {
+            logger.lifecycle('Web asset sync check skipped: dist or android assets are absent.')
+            return
+        }
+
+        if (webDistIndex.getText('UTF-8') != webAssetsIndex.getText('UTF-8')) {
+            throw new GradleException(
+                'The Android WebView assets are stale. Run `pnpm android:sync` before building the APK.'
+            )
+        }
+    }
+}
+tasks.named('preBuild') {
+    dependsOn 'verifyWebAssetsSynced'
+}
