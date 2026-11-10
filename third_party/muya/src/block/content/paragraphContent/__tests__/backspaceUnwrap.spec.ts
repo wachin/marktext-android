@@ -131,6 +131,19 @@ describe('backspace at start-of-paragraph — merge with previous block', () => 
         expect(state.length).toBe(1);
         expect(blockText(state, 0)).toBe('only');
     });
+
+    it('still merges into a preceding heading, which presents the text', async () => {
+        const muya = bootMuya('## Heading\n\ntarget\n');
+        const target = contentByText(muya, 'target');
+
+        backspaceAtStart(muya, target);
+
+        await flush();
+        const state = muya.getState();
+        expect(state.length).toBe(1);
+        expect(state[0].name).toBe('atx-heading');
+        expect(blockText(state, 0)).toBe('## Headingtarget');
+    });
 });
 
 describe('backspace at start-of-paragraph — unwrap block-quote / list', () => {
@@ -195,5 +208,70 @@ describe('backspace at start-of-paragraph — unwrap block-quote / list', () => 
         const state = muya.getState();
         expect(state.length).toBe(1);
         expect(state[0].name).toBe('bullet-list');
+    });
+});
+
+// DATA-LOSS GUARD — a paragraph must never be absorbed into a previous block
+// that cannot present it as text. The merge would move the paragraph's words
+// into a code fence, a LaTeX source, a table cell or YAML, where the user no
+// longer sees a paragraph, and the whole line looks deleted.
+describe('backspace at start-of-paragraph — never merge into a non-text block', () => {
+    const nonTextPreviousBlocks: Array<[string, string]> = [
+        ['code block', '```js\nconst a = 1\n```\n'],
+        ['math block', '$$\nx = 1\n$$\n'],
+        ['thematic break', '---\n'],
+        ['html block', '<div>html</div>\n'],
+        ['table', '| a | b |\n| - | - |\n| 1 | 2 |\n'],
+    ];
+
+    it.each(nonTextPreviousBlocks)(
+        'keeps the paragraph untouched after a %s',
+        async (_label, previousBlock) => {
+            const muya = bootMuya(`# Probe\n\n${previousBlock}\n\ntarget\n`);
+            const target = contentByText(muya, 'target');
+            const before = muya.getMarkdown();
+
+            backspaceAtStart(muya, target);
+
+            await flush();
+            expect(muya.getMarkdown()).toBe(before);
+            expect(contentByText(muya, 'target').text).toBe('target');
+        },
+    );
+
+    it('keeps the paragraph untouched after a code block nested in the same list item', async () => {
+        const muya = bootMuya('- item\n\n  ```js\n  const a = 1\n  ```\n\n  target\n');
+        const target = contentByText(muya, 'target');
+        const before = muya.getMarkdown();
+
+        backspaceAtStart(muya, target);
+
+        await flush();
+        expect(muya.getMarkdown()).toBe(before);
+        expect(contentByText(muya, 'target').text).toBe('target');
+    });
+
+    it('keeps the paragraph untouched after a quote whose last block is a code block', async () => {
+        const muya = bootMuya('> quoted\n>\n> ```js\n> const a = 1\n> ```\n\ntarget\n');
+        const target = contentByText(muya, 'target');
+        const before = muya.getMarkdown();
+
+        backspaceAtStart(muya, target);
+
+        await flush();
+        expect(muya.getMarkdown()).toBe(before);
+        expect(contentByText(muya, 'target').text).toBe('target');
+    });
+
+    it('keeps the paragraph untouched after front matter', async () => {
+        const muya = bootMuya('---\ntitle: x\n---\n\ntarget\n');
+        const target = contentByText(muya, 'target');
+        const before = muya.getMarkdown();
+
+        backspaceAtStart(muya, target);
+
+        await flush();
+        expect(muya.getMarkdown()).toBe(before);
+        expect(contentByText(muya, 'target').text).toBe('target');
     });
 });

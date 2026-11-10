@@ -39,6 +39,53 @@ enum UnindentType {
 
 const debug = logger('paragraph:content');
 
+// Backspace at the start of a paragraph merges it into the previous content
+// block. That is only safe when the previous block presents editable text:
+// merging into a code/math/diagram/html/table/frontmatter/footnote/thematic-
+// break block moves the paragraph's words into a structure that cannot show
+// them as a paragraph (a code fence, a LaTeX source, a table cell, YAML), so
+// the paragraph disappears from view. That is the file-specific "Backspace
+// deleted my whole paragraph" report; keep the paragraph in place instead.
+// A previous container that IS a text container (a quote, a list, a heading)
+// stays mergeable, and paragraphs that share the current out-most block stay
+// mergeable too — unless an atomic block sits between them (a code block
+// nested in the same list item, for example).
+const PARAGRAPH_MERGE_PREVIOUS_BLOCKS = new Set([
+    'paragraph',
+    'atx-heading',
+    'setext-heading',
+    'block-quote',
+    'bullet-list',
+    'order-list',
+    'task-list',
+]);
+
+const NON_TEXT_BLOCKS = new Set([
+    'code-block',
+    'math-block',
+    'diagram',
+    'html-block',
+    'table',
+    'frontmatter',
+    'thematic-break',
+]);
+
+// Whether an atomic (non-text) block sits between `content` and `stop`, the
+// shared out-most block. `stop` itself is not consulted: a paragraph that is
+// itself inside a table cell is handled by the different-container branch.
+function hasNonTextBlockBetween(content: Content, stop: Parent): boolean {
+    let node: Nullable<Parent> = content.parent;
+
+    while (node && node !== stop) {
+        if (NON_TEXT_BLOCKS.has(node.blockName))
+            return true;
+
+        node = node.parent;
+    }
+
+    return false;
+}
+
 const HTML_BLOCK_REG = /^<([a-z\d-]+)(?=\s|>)[^<>]*>$/i;
 const CODE_BLOCK_REG = /(^ {0,3}`{3,})([^` ]*)/;
 const MATH_BLOCK_REG = /^\$\$/;
@@ -602,6 +649,21 @@ class ParagraphContent extends Format {
         const previousContentBlock = this.previousContentInContext();
         // Handle no previous content block, the first paragraph in document.
         if (!previousContentBlock)
+            return;
+
+        // Refuse to absorb the paragraph into a block that cannot present it
+        // as text. The key was already default-prevented by the caller, so the
+        // browser cannot delete anything either: the document stays untouched.
+        const previousOutMost = previousContentBlock.outMostBlock;
+        const currentOutMost = this.outMostBlock;
+        const mergeable
+            = previousOutMost != null
+                && !NON_TEXT_BLOCKS.has(previousOutMost.blockName)
+                && !hasNonTextBlockBetween(previousContentBlock, previousOutMost)
+                && (previousOutMost === currentOutMost
+                    || PARAGRAPH_MERGE_PREVIOUS_BLOCKS.has(previousOutMost.blockName));
+
+        if (!mergeable)
             return;
 
         const { text: oldText } = previousContentBlock;
