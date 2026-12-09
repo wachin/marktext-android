@@ -103,7 +103,7 @@ jobs:
         id: artifact
         shell: bash
         env:
-          EXPECTED_CERT_SHA256: 6ec922525bce1803428b80f0e2577d18246b2290b4f3bb16150fa707d1819c67
+          EXPECTED_CERT_SHA256: 30eb841ebc73f58d8a4ef6e07699624c58f81581bf8a55cdd459605c96ce9189
         run: |
           set -euo pipefail
           source_apk='android/app/build/outputs/apk/release/app-release.apk'
